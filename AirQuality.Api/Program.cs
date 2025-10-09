@@ -20,7 +20,11 @@ builder.Services.AddCors(options =>
     {
         policy.WithOrigins(
             "http://localhost:4200",
-            "https://localhost:4200",
+            "http://localhost:8100",
+            "capacitor://localhost",
+            "http://localhost",
+            "http://10.0.2.2:8100",
+            "http://10.0.2.2",
             "https://ignaciokoestner.de",
             "https://www.ignaciokoestner.de")
             .AllowAnyMethod()
