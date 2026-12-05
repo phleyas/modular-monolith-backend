@@ -7,6 +7,8 @@ namespace AirQuality.OpenAQ
 {
     internal class OpenAQService : IOpenAQService
     {
+        private const string DeserializationErrorMessage = "Error deserializing OpenAQ response: {Body}";
+
         private readonly HttpClient _httpClient;
         private readonly JsonSerializerOptions _jsonOptions;
         private readonly ILogger<OpenAQService> _logger;
@@ -38,7 +40,7 @@ namespace AirQuality.OpenAQ
             }
             catch (Exception e)
             {
-                _logger.LogError(e, "Error deserializing OpenAQ response: {Body}", json.Length > 500 ? json[..500] : json);
+                _logger.LogError(e, DeserializationErrorMessage, json.Length > 500 ? json[..500] : json);
                 return null;
             }
         }
@@ -65,7 +67,7 @@ namespace AirQuality.OpenAQ
             }
             catch (Exception e)
             {
-                _logger.LogError(e, "Error deserializing OpenAQ response: {Body}", json.Length > 500 ? json[..500] : json);
+                _logger.LogError(e, DeserializationErrorMessage, json.Length > 500 ? json[..500] : json);
                 return null;
             }
         }
@@ -82,7 +84,7 @@ namespace AirQuality.OpenAQ
             }
             catch (Exception e)
             {
-                _logger.LogError(e, "Error deserializing OpenAQ response: {Body}", json.Length > 500 ? json[..500] : json);
+                _logger.LogError(e, DeserializationErrorMessage, json.Length > 500 ? json[..500] : json);
                 return null;
             }
         }
@@ -100,7 +102,7 @@ namespace AirQuality.OpenAQ
             }
             catch (Exception e)
             {
-                _logger.LogError(e, "Error deserializing OpenAQ response: {Body}", json.Length > 500 ? json[..500] : json);
+                _logger.LogError(e, DeserializationErrorMessage, json.Length > 500 ? json[..500] : json);
                 return null;
             }
         }
