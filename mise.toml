@@ -1,0 +1,51 @@
+[tools]
+dotnet = "9"
+
+[env]
+DOTNET_CLI_TELEMETRY_OPTOUT = "1"
+DOTNET_NOLOGO = "1"
+ASPNETCORE_ENVIRONMENT = "Development"
+ASPNETCORE_URLS = "http://localhost:5000"
+connection_strings_open_aq = "Host=localhost;Port=5432;Username=postgres;Password=postgres;Database=openaq"
+connection_strings_geocoding = "Host=localhost;Port=5432;Username=postgres;Password=postgres;Database=geocoding"
+# Optional overrides (API keys etc.) go in .env, which is git-ignored
+_.file = { path = ".env", redact = true }
+
+[tasks.restore]
+description = "Restore NuGet packages"
+run = "dotnet restore AirQuality.sln"
+
+[tasks.build]
+description = "Build the solution"
+depends = ["restore"]
+run = "dotnet build AirQuality.sln --no-restore"
+
+[tasks.test]
+description = "Run tests"
+run = "dotnet test AirQuality.sln"
+
+[tasks.db]
+description = "Start a local Postgres (podman or docker) with the openaq and geocoding databases"
+run = """
+rt=$(command -v docker || command -v podman || true)
+[ -n "$rt" ] || { echo "Neither docker nor podman found in PATH" >&2; exit 1; }
+$rt start airquality.database 2>/dev/null || $rt run -d --name airquality.database -p 5432:5432 -e POSTGRES_PASSWORD=postgres docker.io/library/postgres:latest
+until $rt exec airquality.database pg_isready -U postgres >/dev/null 2>&1; do sleep 1; done
+for d in openaq geocoding; do
+  $rt exec airquality.database psql -U postgres -tc "SELECT 1 FROM pg_database WHERE datname='$d'" | grep -q 1 \\
+    || $rt exec airquality.database psql -U postgres -c "CREATE DATABASE $d"
+done
+"""
+
+[tasks.run]
+description = "Run the API"
+depends = ["db"]
+run = "dotnet run --project AirQuality.Api"
+
+[tasks.up]
+description = "Start docker compose stack"
+run = "docker compose up --build"
+
+[tasks.down]
+description = "Stop docker compose stack"
+run = "docker compose down"
