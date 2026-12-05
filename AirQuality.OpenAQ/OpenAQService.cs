@@ -1,5 +1,5 @@
 ﻿using AirQuality.OpenAQ.Contracts;
-using Microsoft.Extensions.Logging;
+using System.Diagnostics;
 using System.Globalization;
 using System.Text.Json;
 
@@ -9,12 +9,10 @@ namespace AirQuality.OpenAQ
     {
         private readonly HttpClient _httpClient;
         private readonly JsonSerializerOptions _jsonOptions;
-        private readonly ILogger<OpenAQService> _logger;
 
-        public OpenAQService(HttpClient httpClient, ILogger<OpenAQService> logger)
+        public OpenAQService(HttpClient httpClient)
         {
             _httpClient = httpClient;
-            _logger = logger;
 
             _jsonOptions = new JsonSerializerOptions
             {
@@ -38,7 +36,7 @@ namespace AirQuality.OpenAQ
             }
             catch (Exception e)
             {
-                _logger.LogError(e, "Error deserializing OpenAQ response: {Body}", json.Length > 500 ? json[..500] : json);
+                Debug.WriteLine($"Error deserializing response: {e.Message}");
                 return null;
             }
         }
@@ -65,7 +63,7 @@ namespace AirQuality.OpenAQ
             }
             catch (Exception e)
             {
-                _logger.LogError(e, "Error deserializing OpenAQ response: {Body}", json.Length > 500 ? json[..500] : json);
+                Debug.WriteLine($"Error deserializing response: {e.Message}");
                 return null;
             }
         }
@@ -82,7 +80,7 @@ namespace AirQuality.OpenAQ
             }
             catch (Exception e)
             {
-                _logger.LogError(e, "Error deserializing OpenAQ response: {Body}", json.Length > 500 ? json[..500] : json);
+                Debug.WriteLine($"Error deserializing response: {e.Message}");
                 return null;
             }
         }

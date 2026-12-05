@@ -1,5 +1,4 @@
-﻿using System.Text.Json;
-using System.Text.Json.Serialization;
+﻿using System.Text.Json.Serialization;
 
 namespace AirQuality.OpenAQ.Contracts
 {
@@ -26,6 +25,6 @@ namespace AirQuality.OpenAQ.Contracts
         public int Limit { get; set; }
 
         [JsonPropertyName("found")]
-        public JsonElement? Found { get; set; }
+        public int Found { get; set; }
     }
 }
