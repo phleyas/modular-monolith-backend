@@ -69,6 +69,24 @@ namespace AirQuality.OpenAQ
                 return null;
             }
         }
+        public async Task<OpenAQResponse<HourlyMeasurementDTO>?> GetHourlyMeasurementsBySensorIdAsync(int sensorId, DateTime fromUtc, DateTime toUtc)
+        {
+            const string format = "yyyy-MM-ddTHH:mm:ssZ";
+            var from = Uri.EscapeDataString(fromUtc.ToUniversalTime().ToString(format, CultureInfo.InvariantCulture));
+            var to = Uri.EscapeDataString(toUtc.ToUniversalTime().ToString(format, CultureInfo.InvariantCulture));
+            var response = await _httpClient.GetAsync($"sensors/{sensorId}/hours?datetime_from={from}&datetime_to={to}&limit=100");
+            var json = await response.Content.ReadAsStringAsync();
+            try
+            {
+                return JsonSerializer.Deserialize<OpenAQResponse<HourlyMeasurementDTO>>(json, _jsonOptions);
+            }
+            catch (Exception e)
+            {
+                _logger.LogError(e, "Error deserializing OpenAQ response: {Body}", json.Length > 500 ? json[..500] : json);
+                return null;
+            }
+        }
+
         public async Task<OpenAQResponse<ParameterDTO>> GetParametersAsync(int? id)
         {
             var response = await _httpClient.GetAsync(
