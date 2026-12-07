@@ -8,8 +8,10 @@ namespace AirQuality.OpenAQ.Integrations
     {
         private readonly IOpenAQService _openAQService;
         private readonly ISensorRepository _sensorRepository;
-        public GetSensorsByLocationIdHandler(IOpenAQService openAQService, ISensorRepository sensorRepository)
+        private readonly OpenMeteoService _openMeteoService;
+        public GetSensorsByLocationIdHandler(IOpenAQService openAQService, ISensorRepository sensorRepository, OpenMeteoService openMeteoService)
         {
+            _openMeteoService = openMeteoService;
             _openAQService = openAQService;
             _sensorRepository = sensorRepository;
         }
@@ -21,6 +23,8 @@ namespace AirQuality.OpenAQ.Integrations
             {
                 return sensors;
             }
+            if (OpenMeteoService.IsOpenMeteoId(command.locationId))
+                return await _openMeteoService.GetSensorsAsync(command.locationId, ct);
             var response = await _openAQService.GetSensorsByLocationIdAsync(command.locationId);
             if (response is null || response.Results is null || response.Results.Count == 0)
             {

@@ -23,8 +23,7 @@ namespace AirQuality.Api.Endpoints
 
             if (sensors is null || sensors.Count == 0)
             {
-                AddError("Could not find any meassurements");
-                ThrowIfAnyErrors();
+                await Send.NotFoundAsync();
                 return;
             }
 

@@ -17,6 +17,8 @@ namespace AirQuality.OpenAQ
             services.AddHttpClient<IOpenAQService, OpenAQService>((sp, client) =>
             {
                 client.BaseAddress = new Uri("https://api.openaq.org/v3/");
+                // Frontend gives up after 10s; fail fast so the Open-Meteo fallback still answers in time.
+                client.Timeout = TimeSpan.FromSeconds(4);
 
                 var cfg = sp.GetRequiredService<IConfiguration>();
 
@@ -25,6 +27,12 @@ namespace AirQuality.OpenAQ
                 {
                     client.DefaultRequestHeaders.Add("X-API-Key", apiKey);
                 }
+            });
+
+            services.AddHttpClient<OpenMeteoService>(client =>
+            {
+                client.BaseAddress = new Uri("https://air-quality-api.open-meteo.com/v1/");
+                client.Timeout = TimeSpan.FromSeconds(15);
             });
 
             var defaultConnection = config["connection_strings_open_aq"];

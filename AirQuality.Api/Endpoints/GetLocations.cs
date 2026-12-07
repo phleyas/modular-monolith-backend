@@ -51,12 +51,11 @@ namespace AirQuality.Api.Endpoints
                 return;
             }
 
-            var locations = await new GetLocationsByCoordinatesCommand() { latitude = lat, longuitude = lon, radius = 10000, limit = 10 }.ExecuteAsync();
+            var locations = await new GetLocationsByCoordinatesCommand() { latitude = lat, longuitude = lon, radius = 10000, limit = 10, name = geo.Name }.ExecuteAsync();
 
             if (locations is null || locations.Count == 0)
             {
-                AddError("Could not find any locations");
-                ThrowIfAnyErrors();
+                await Send.NotFoundAsync();
                 return;
             }
             await PublishAsync(new UpdateLocationsEvent()

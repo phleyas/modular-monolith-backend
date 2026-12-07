@@ -59,6 +59,22 @@ var app = builder.Build();
 
 app.UseCors("AllowFrontend");
 
+// Upstream (OpenAQ/Nominatim) failures are a bad gateway, not a client error.
+app.Use(async (ctx, next) =>
+{
+    try
+    {
+        await next();
+    }
+    catch (Exception e) when (!ctx.Response.HasStarted &&
+        (e is HttpRequestException || (e is TaskCanceledException && !ctx.RequestAborted.IsCancellationRequested)))
+    {
+        logger.Error(e, "Upstream request failed for {Path}", ctx.Request.Path);
+        ctx.Response.StatusCode = StatusCodes.Status502BadGateway;
+        await ctx.Response.WriteAsJsonAsync(new { statusCode = 502, message = "Upstream service unavailable." });
+    }
+});
+
 app.UseFastEndpoints(c =>
 {
     c.Endpoints.ShortNames = true;

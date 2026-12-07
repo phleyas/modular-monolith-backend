@@ -1,6 +1,7 @@
 ﻿using AirQuality.OpenAQ.Contracts;
 using Microsoft.Extensions.Logging;
 using System.Globalization;
+using System.Net;
 using System.Text.Json;
 
 namespace AirQuality.OpenAQ
@@ -24,81 +25,38 @@ namespace AirQuality.OpenAQ
             };
         }
 
-        public async Task<OpenAQResponse<LocationDTO>> GetLocationsByCoordinatesAsync(double? latitude = 50.962838000069745, double? longuitude = 7.004604999927973, int? radius = 10000, int? limit = 10)
-        {
-            NumberFormatInfo nfi = new NumberFormatInfo();
-            nfi.NumberDecimalSeparator = ".";
+        public Task<OpenAQResponse<LocationDTO>?> GetLocationsByCoordinatesAsync(double? latitude = 50.962838000069745, double? longuitude = 7.004604999927973, int? radius = 10000, int? limit = 10) =>
+            GetAsync<LocationDTO>($"locations?limit={limit}&coordinates={latitude?.ToString(CultureInfo.InvariantCulture)},{longuitude?.ToString(CultureInfo.InvariantCulture)}&radius={radius}");
 
-            var response = await _httpClient.GetAsync(
-                $"locations?limit={limit}&coordinates={latitude?.ToString(nfi)},{longuitude?.ToString(nfi)}&radius={radius}"
-            );
-            var json = await response.Content.ReadAsStringAsync();
-            try
-            {
-                var result = JsonSerializer.Deserialize<OpenAQResponse<LocationDTO>>(json, _jsonOptions);
-                return result;
-            }
-            catch (Exception e)
-            {
-                _logger.LogError(e, DeserializationErrorMessage, json.Length > 500 ? json[..500] : json);
-                return null;
-            }
-        }
+        public Task<OpenAQResponse<LocationDTO>?> GetLocationsByIdAsync(int id) =>
+            GetAsync<LocationDTO>($"locations/{id}");
 
-        public async Task<OpenAQResponse<LocationDTO>> GetLocationsByIdAsync(int id)
-        {
-            var response = await _httpClient.GetAsync($"locations/{id}");
-            var json = await response.Content.ReadAsStringAsync();
-            var result = JsonSerializer.Deserialize<OpenAQResponse<LocationDTO>>(json, _jsonOptions);
+        public Task<OpenAQResponse<SensorDTO>?> GetSensorsByLocationIdAsync(int id) =>
+            GetAsync<SensorDTO>($"locations/{id}/sensors");
 
-            return result;
-        }
-
-        public async Task<OpenAQResponse<SensorDTO>> GetSensorsByLocationIdAsync(int id)
-        {
-            var response = await _httpClient.GetAsync(
-             $"locations/{id}/sensors"
-         );
-            var json = await response.Content.ReadAsStringAsync();
-            try
-            {
-                var result = JsonSerializer.Deserialize<OpenAQResponse<SensorDTO>>(json, _jsonOptions);
-                return result;
-            }
-            catch (Exception e)
-            {
-                _logger.LogError(e, DeserializationErrorMessage, json.Length > 500 ? json[..500] : json);
-                return null;
-            }
-        }
-        public async Task<OpenAQResponse<HourlyMeasurementDTO>?> GetHourlyMeasurementsBySensorIdAsync(int sensorId, DateTime fromUtc, DateTime toUtc)
+        public Task<OpenAQResponse<HourlyMeasurementDTO>?> GetHourlyMeasurementsBySensorIdAsync(int sensorId, DateTime fromUtc, DateTime toUtc)
         {
             const string format = "yyyy-MM-ddTHH:mm:ssZ";
             var from = Uri.EscapeDataString(fromUtc.ToUniversalTime().ToString(format, CultureInfo.InvariantCulture));
             var to = Uri.EscapeDataString(toUtc.ToUniversalTime().ToString(format, CultureInfo.InvariantCulture));
-            var response = await _httpClient.GetAsync($"sensors/{sensorId}/hours?datetime_from={from}&datetime_to={to}&limit=100");
-            var json = await response.Content.ReadAsStringAsync();
-            try
-            {
-                return JsonSerializer.Deserialize<OpenAQResponse<HourlyMeasurementDTO>>(json, _jsonOptions);
-            }
-            catch (Exception e)
-            {
-                _logger.LogError(e, DeserializationErrorMessage, json.Length > 500 ? json[..500] : json);
-                return null;
-            }
+            return GetAsync<HourlyMeasurementDTO>($"sensors/{sensorId}/hours?datetime_from={from}&datetime_to={to}&limit=100");
         }
 
-        public async Task<OpenAQResponse<ParameterDTO>> GetParametersAsync(int? id)
+        public Task<OpenAQResponse<ParameterDTO>?> GetParametersAsync(int? id) =>
+            GetAsync<ParameterDTO>(id.HasValue ? $"parameters/{id}" : "parameters");
+
+        // Non-404 failures throw HttpRequestException, which Program.cs maps to 502, so an OpenAQ outage isn't reported as "nothing found".
+        private async Task<OpenAQResponse<T>?> GetAsync<T>(string url)
         {
-            var response = await _httpClient.GetAsync(
-               id.HasValue ? $"parameters/{id}" : "parameters"
-            );
+            using var response = await _httpClient.GetAsync(url);
+            if (response.StatusCode == HttpStatusCode.NotFound)
+                return null;
+            response.EnsureSuccessStatusCode();
+
             var json = await response.Content.ReadAsStringAsync();
             try
             {
-                var result = JsonSerializer.Deserialize<OpenAQResponse<ParameterDTO>>(json, _jsonOptions);
-                return result;
+                return JsonSerializer.Deserialize<OpenAQResponse<T>>(json, _jsonOptions);
             }
             catch (Exception e)
             {
