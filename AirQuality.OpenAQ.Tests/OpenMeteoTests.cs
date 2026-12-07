@@ -129,6 +129,24 @@ public class OpenMeteoTests
         Assert.Equal(23.2, fromDb.Single(s => s.Parameter!.Name == "pm25").Latest!.Value);
     }
 
+    [Fact]
+    public async Task Location_with_sensors_saved_only_via_sensor_repository_updates_without_duplicates()
+    {
+        var db = Db();
+        var location = OpenMeteoService.GetLocation(50.94, 6.96, "Köln");
+        var sensors = location.Sensors!;
+        location.Sensors = null;
+        await SaveLocation(db, location);
+        var sensorRepo = new SensorRepository(db);
+        await sensorRepo.UpdateSensorsAsync(sensors);
+        await sensorRepo.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+
+        await SaveLocation(db, OpenMeteoService.GetLocation(50.94, 6.96, "Köln"));
+
+        Assert.Equal(6, (await new LocationsRepository(db).GetLocationByIdAsync(location.Id))!.Sensors!.Count);
+    }
+
     private static GetLocationsByCoordinatesCommand Command() =>
         new() { latitude = 50.94, longuitude = 6.96, radius = 10000, limit = 10, name = "Köln" };
 
