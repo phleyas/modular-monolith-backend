@@ -47,6 +47,8 @@ namespace AirQuality.OpenAQ
                 IsMonitor = false,
                 Coordinates = new CoordinatesDTO { Latitude = lat, Longitude = lon },
                 LastUpdate = DateTime.UtcNow,
+                // No LastUpdate, so the sensor cache treats these as stale and fetches current values on selection.
+                Sensors = Parameters.Select((_, i) => Sensor(id, i)).ToList(),
             };
         }
 
@@ -60,21 +62,27 @@ namespace AirQuality.OpenAQ
             var current = root.GetProperty("current");
             var time = ParseTime(current.GetProperty("time").GetString()!);
 
-            return Parameters.Select((p, i) => new SensorDTO
+            return Parameters.Select((p, i) =>
             {
-                Id = SensorId(locationId, i),
-                LocationId = locationId,
-                Name = $"{p.Name} µg/m³",
-                Parameter = Parameter(i),
-                Latest = new LatestDTO
+                var sensor = Sensor(locationId, i);
+                sensor.Latest = new LatestDTO
                 {
                     Value = Number(current, p.Key),
                     Datetime = new DateDTO { Utc = time },
                     Coordinates = new CoordinatesDTO { Latitude = lat, Longitude = lon },
-                },
-                LastUpdate = DateTime.UtcNow,
+                };
+                sensor.LastUpdate = DateTime.UtcNow;
+                return sensor;
             }).ToList();
         }
+
+        private static SensorDTO Sensor(int locationId, int i) => new()
+        {
+            Id = SensorId(locationId, i),
+            LocationId = locationId,
+            Name = $"{Parameters[i].Name} µg/m³",
+            Parameter = Parameter(i),
+        };
 
         public async Task<List<HourlyMeasurementDTO>> GetHourlyMeasurementsAsync(int sensorId, DateTime fromUtc, DateTime toUtc, CancellationToken ct)
         {

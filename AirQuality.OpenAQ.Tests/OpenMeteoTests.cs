@@ -50,6 +50,7 @@ public class OpenMeteoTests
     {
         Assert.Equal("Köln", OpenMeteoService.GetLocation(50.94, 6.96, "Köln").Name);
         Assert.Equal("50.9, 7", OpenMeteoService.GetLocation(50.94, 6.96).Name);
+        Assert.Equal(6, OpenMeteoService.GetLocation(50.94, 6.96).Sensors!.Count);
     }
 
     [Fact]
