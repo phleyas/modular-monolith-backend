@@ -1,12 +1,12 @@
 # AGENTS.md
 
-.NET 9 modular monolith serving air-quality data (OpenAQ + Nominatim geocoding). The Angular frontend lives in the sibling repo `../modular-monolith-frontend`.
+.NET 10 modular monolith serving air-quality data (OpenAQ + Nominatim geocoding). The Angular frontend lives in the sibling repo `../modular-monolith-frontend`.
 
 ## Setup & commands
 Tooling is managed by [mise](https://mise.jdx.dev) (`mise.toml`); run `mise install` first.
 
 - `mise run build` – restore + build `AirQuality.sln`
-- `mise run test` – `dotnet test` (there are currently no test projects)
+- `mise run test` – `dotnet test` (xunit tests in `AirQuality.OpenAQ.Tests`, EF Core InMemory, no network)
 - `mise run run` – start local Postgres (`db` task, docker/podman) and run the API on http://localhost:5000
 - `mise run up` / `down` – docker compose stack (needs secret files in `../secrets/`)
 

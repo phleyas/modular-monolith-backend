@@ -1,7 +1,6 @@
 services:
     airquality.database:
         image: postgres:latest
-        container_name: airquality.database
         environment:
         - POSTGRES_DB=openaq
         - POSTGRES_USER=postgres
@@ -22,6 +21,9 @@ services:
 
     airquality.api:
         image: ${DOCKER_REGISTRY-}airqualityapi
+        depends_on:
+            airquality.database:
+                condition: service_healthy
         build:
             context: .
             dockerfile: AirQuality.Api/Dockerfile

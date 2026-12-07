@@ -1,9 +1,13 @@
 [tools]
-dotnet = "9"
+docker-cli = "latest"
+docker-compose = "latest"
+dotnet = "10"
 
 [env]
 DOTNET_CLI_TELEMETRY_OPTOUT = "1"
 DOTNET_NOLOGO = "1"
+# No Docker daemon here: point the docker CLI at rootless podman unless DOCKER_HOST is already set.
+DOCKER_HOST = "{{ get_env(name='DOCKER_HOST', default='unix://' ~ get_env(name='XDG_RUNTIME_DIR', default='/run/user/1000') ~ '/podman/podman.sock') }}"
 ASPNETCORE_ENVIRONMENT = "Development"
 ASPNETCORE_URLS = "http://localhost:5000"
 connection_strings_open_aq = "Host=localhost;Port=5432;Username=postgres;Password=postgres;Database=openaq"
@@ -27,8 +31,11 @@ run = "dotnet test AirQuality.sln"
 [tasks.db]
 description = "Start a local Postgres (podman or docker) with the openaq and geocoding databases"
 run = """
-rt=$(command -v docker || command -v podman || true)
-[ -n "$rt" ] || { echo "Neither docker nor podman found in PATH" >&2; exit 1; }
+rt=""
+for c in podman docker "flatpak-spawn --host podman" "distrobox-host-exec podman"; do
+  $c info >/dev/null 2>&1 && { rt=$c; break; }
+done
+[ -n "$rt" ] || { echo "No working podman or docker found (also tried the host from a sandbox)" >&2; exit 1; }
 $rt start airquality.database 2>/dev/null || $rt run -d --name airquality.database -p 5432:5432 -e POSTGRES_PASSWORD=postgres docker.io/library/postgres:latest
 until $rt exec airquality.database pg_isready -U postgres >/dev/null 2>&1; do sleep 1; done
 for d in openaq geocoding; do
@@ -44,8 +51,8 @@ run = "dotnet run --project AirQuality.Api"
 
 [tasks.up]
 description = "Start docker compose stack"
-run = "docker compose up --build"
+run = "docker-compose up --build"
 
 [tasks.down]
 description = "Stop docker compose stack"
-run = "docker compose down"
+run = "docker-compose down"

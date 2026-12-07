@@ -225,9 +225,14 @@ namespace AirQuality.OpenAQ.Data
 
                         incomingSensor.Latest ??= new LatestDTO { HasValueMarker = true };
 
-                        var existingSensor = existing.Sensors?.FirstOrDefault(s => s.Id == incomingSensor.Id);
+                        // Sensors saved via /sensors only set LocationId, not the navigation FK, so they're missing from existing.Sensors.
+                        var existingSensor = existing.Sensors?.FirstOrDefault(s => s.Id == incomingSensor.Id)
+                            ?? await _context.Sensors.Include(s => s.Latest).FirstOrDefaultAsync(s => s.Id == incomingSensor.Id);
                         if (existingSensor is not null)
                         {
+                            existing.Sensors ??= [];
+                            if (!existing.Sensors.Contains(existingSensor))
+                                existing.Sensors.Add(existingSensor);
                             existingSensor.Name = incomingSensor.Name;
                             existingSensor.Parameter = incomingSensor.Parameter;
                             existingSensor.DatetimeFirst = incomingSensor.DatetimeFirst;
