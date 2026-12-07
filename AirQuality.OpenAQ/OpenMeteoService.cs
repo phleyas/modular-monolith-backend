@@ -41,7 +41,7 @@ namespace AirQuality.OpenAQ
             {
                 Id = id,
                 Name = string.IsNullOrWhiteSpace(placeName) ? $"{Fmt(lat)}, {Fmt(lon)}" : placeName,
-                Locality = "Open-Meteo estimate",
+                Locality = "",
                 Timezone = "UTC",
                 Provider = new IdNameDTO { Name = "Open-Meteo" },
                 IsMonitor = false,
