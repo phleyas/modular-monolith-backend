@@ -31,7 +31,7 @@ namespace AirQuality.OpenAQ
 
             services.AddHttpClient<OpenMeteoService>(client =>
             {
-                client.BaseAddress = new Uri("https://air-quality-api.open-meteo.com/v1/");
+                client.BaseAddress = new Uri(config["open_meteo_base_url"] ?? throw new InvalidOperationException("open_meteo_base_url is not configured"));
                 client.Timeout = TimeSpan.FromSeconds(15);
             });
 

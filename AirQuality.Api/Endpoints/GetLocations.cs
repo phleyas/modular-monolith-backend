@@ -29,10 +29,10 @@ namespace AirQuality.Api.Endpoints
                 return;
             }
 
-            var geo = await new GetCoordinatesByLocationCommand() { City = req.CityPurged!, Country = req.CountryPurged! }.ExecuteAsync();
+            var geo = await new GetCoordinatesByLocationCommand() { City = req.CityPurged!, Country = req.CountryPurged! }.ExecuteAsync(ct);
             if (geo is null)
             {
-                await Send.NotFoundAsync();
+                await Send.NotFoundAsync(ct);
                 return;
             }
 
@@ -51,19 +51,19 @@ namespace AirQuality.Api.Endpoints
                 return;
             }
 
-            var locations = await new GetLocationsByCoordinatesCommand() { latitude = lat, longuitude = lon, radius = 10000, limit = 10, name = geo.Name }.ExecuteAsync();
+            var locations = await new GetLocationsByCoordinatesCommand() { latitude = lat, longuitude = lon, radius = 10000, limit = 10, name = geo.Name }.ExecuteAsync(ct);
 
             if (locations is null || locations.Count == 0)
             {
-                await Send.NotFoundAsync();
+                await Send.NotFoundAsync(ct);
                 return;
             }
             await PublishAsync(new UpdateLocationsEvent()
             {
                 Locations = locations
-            });
+            }, cancellation: ct);
 
-            await Send.OkAsync(new LocationsResponse() { Locations = locations });
+            await Send.OkAsync(new LocationsResponse() { Locations = locations }, ct);
         }
     }
 }

@@ -25,7 +25,7 @@ namespace AirQuality.OpenAQ
             };
         }
 
-        public Task<OpenAQResponse<LocationDTO>?> GetLocationsByCoordinatesAsync(double? latitude = 50.962838000069745, double? longuitude = 7.004604999927973, int? radius = 10000, int? limit = 10) =>
+        public Task<OpenAQResponse<LocationDTO>?> GetLocationsByCoordinatesAsync(double? latitude, double? longuitude, int? radius, int? limit) =>
             GetAsync<LocationDTO>($"locations?limit={limit}&coordinates={latitude?.ToString(CultureInfo.InvariantCulture)},{longuitude?.ToString(CultureInfo.InvariantCulture)}&radius={radius}");
 
         public Task<OpenAQResponse<LocationDTO>?> GetLocationsByIdAsync(int id) =>
@@ -42,7 +42,7 @@ namespace AirQuality.OpenAQ
             return GetAsync<HourlyMeasurementDTO>($"sensors/{sensorId}/hours?datetime_from={from}&datetime_to={to}&limit=100");
         }
 
-        public Task<OpenAQResponse<ParameterDTO>?> GetParametersAsync(int? id) =>
+        public Task<OpenAQResponse<ParameterDTO>?> GetParametersAsync(int? id = null) =>
             GetAsync<ParameterDTO>(id.HasValue ? $"parameters/{id}" : "parameters");
 
         // Non-404 failures throw HttpRequestException, which Program.cs maps to 502, so an OpenAQ outage isn't reported as "nothing found".

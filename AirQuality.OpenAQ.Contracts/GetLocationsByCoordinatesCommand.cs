@@ -9,6 +9,6 @@ namespace AirQuality.OpenAQ.Contracts
         public int? radius;
         public int? limit;
         // Display name of the searched place, used to label fallback locations.
-        public string? name;
+        public string? name { get; set; }
     }
 }

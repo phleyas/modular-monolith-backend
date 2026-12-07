@@ -19,11 +19,11 @@ namespace AirQuality.Api.Endpoints
                 return;
             }
 
-            var sensors = await new GetSensorsByLocationIdCommand() { locationId = req.LocationId.Value }.ExecuteAsync();
+            var sensors = await new GetSensorsByLocationIdCommand() { locationId = req.LocationId.Value }.ExecuteAsync(ct);
 
             if (sensors is null || sensors.Count == 0)
             {
-                await Send.NotFoundAsync();
+                await Send.NotFoundAsync(ct);
                 return;
             }
 
@@ -31,9 +31,9 @@ namespace AirQuality.Api.Endpoints
             {
                 Sensors = sensors,
                 LocationId = req.LocationId.Value
-            });
+            }, cancellation: ct);
 
-            await Send.OkAsync(new SensorsResponse() { Sensors = sensors });
+            await Send.OkAsync(new SensorsResponse() { Sensors = sensors }, ct);
         }
     }
 }
