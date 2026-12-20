@@ -7,7 +7,7 @@ namespace AirQuality.OpenAQ.Data
     // There are no migrations and EnsureCreated skips an existing database, so add the table to databases created before it.
     internal sealed class OpenMeteoTablesInitializer(IServiceProvider services) : IHostedService
     {
-        public async Task StartAsync(CancellationToken ct)
+        public async Task StartAsync(CancellationToken cancellationToken)
         {
             using var scope = services.CreateScope();
             var db = scope.ServiceProvider.GetRequiredService<OpenAQDbContext>();
@@ -19,13 +19,13 @@ namespace AirQuality.OpenAQ.Data
                     "Latitude" double precision NOT NULL, "Longitude" double precision NOT NULL,
                     "Value" double precision NOT NULL, "FetchedAt" timestamp with time zone NOT NULL,
                     PRIMARY KEY ("Name", "Country"))
-                """, ct);
+                """, cancellationToken);
             await db.Database.ExecuteSqlRawAsync("""
                 CREATE TABLE IF NOT EXISTS "OpenMeteoHourlyCache" (
                     "Key" text PRIMARY KEY, "Json" text NOT NULL, "FetchedAt" timestamp with time zone NOT NULL)
-                """, ct);
+                """, cancellationToken);
         }
 
-        public Task StopAsync(CancellationToken ct) => Task.CompletedTask;
+        public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
     }
 }

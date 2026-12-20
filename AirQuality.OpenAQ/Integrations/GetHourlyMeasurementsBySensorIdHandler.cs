@@ -47,7 +47,10 @@ namespace AirQuality.OpenAQ.Integrations
             {
                 var fresh = await _openMeteoService.GetHourlyMeasurementsAsync(sensorId, from, to, ct);
                 if (row is null)
-                    _db.OpenMeteoHourlyCache.Add(row = new OpenMeteoHourlyCache { Key = key });
+                {
+                    row = new OpenMeteoHourlyCache { Key = key };
+                    _db.OpenMeteoHourlyCache.Add(row);
+                }
                 row.Json = JsonSerializer.Serialize(fresh);
                 row.FetchedAt = DateTime.UtcNow;
                 await _db.SaveChangesAsync(ct);
