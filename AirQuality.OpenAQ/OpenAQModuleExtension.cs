@@ -47,7 +47,7 @@ namespace AirQuality.OpenAQ
 
             services.AddHostedService<DbInitializerHostedService<OpenAQDbContext>>();
 
-            services.AddHostedService<CapitalPm25TableInitializer>();
+            services.AddHostedService<OpenMeteoTablesInitializer>();
 
             services.AddScoped<IParametersRepository, ParametersRepository>();
 

@@ -5,7 +5,7 @@ using Microsoft.Extensions.Hosting;
 namespace AirQuality.OpenAQ.Data
 {
     // There are no migrations and EnsureCreated skips an existing database, so add the table to databases created before it.
-    internal sealed class CapitalPm25TableInitializer(IServiceProvider services) : IHostedService
+    internal sealed class OpenMeteoTablesInitializer(IServiceProvider services) : IHostedService
     {
         public async Task StartAsync(CancellationToken ct)
         {
@@ -19,6 +19,10 @@ namespace AirQuality.OpenAQ.Data
                     "Latitude" double precision NOT NULL, "Longitude" double precision NOT NULL,
                     "Value" double precision NOT NULL, "FetchedAt" timestamp with time zone NOT NULL,
                     PRIMARY KEY ("Name", "Country"))
+                """, ct);
+            await db.Database.ExecuteSqlRawAsync("""
+                CREATE TABLE IF NOT EXISTS "OpenMeteoHourlyCache" (
+                    "Key" text PRIMARY KEY, "Json" text NOT NULL, "FetchedAt" timestamp with time zone NOT NULL)
                 """, ct);
         }
 

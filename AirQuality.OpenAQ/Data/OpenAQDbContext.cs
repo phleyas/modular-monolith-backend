@@ -10,6 +10,7 @@ namespace AirQuality.OpenAQ.Data
         public DbSet<LocationDTO> Locations { get; set; }
         public DbSet<SensorDTO> Sensors { get; set; }
         internal DbSet<CapitalPm25> CapitalPm25 { get; set; }
+        internal DbSet<OpenMeteoHourlyCache> OpenMeteoHourlyCache { get; set; }
 
         public OpenAQDbContext(DbContextOptions<OpenAQDbContext> options) : base(options)
         {
@@ -19,6 +20,7 @@ namespace AirQuality.OpenAQ.Data
         {
             modelBuilder.Entity<ParameterDTO>().HasKey(g => g.Id);
             modelBuilder.Entity<CapitalPm25>().HasKey(c => new { c.Name, c.Country });
+            modelBuilder.Entity<OpenMeteoHourlyCache>().HasKey(c => c.Key);
 
             modelBuilder.Entity<LocationDTO>(e =>
             {

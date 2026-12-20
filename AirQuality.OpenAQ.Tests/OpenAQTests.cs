@@ -179,7 +179,7 @@ public class OpenAQTests
     {
         var t = new DateTime(2026, 12, 7, 12, 0, 0, DateTimeKind.Utc);
         var openAQ = new FakeOpenAQ { Measurements = [Measurement(t.AddHours(-1), 2), Measurement(t.AddHours(-3), 1)] };
-        var handler = new GetHourlyMeasurementsBySensorIdHandler(openAQ, MeteoUnused());
+        var handler = new GetHourlyMeasurementsBySensorIdHandler(openAQ, MeteoUnused(), Db());
 
         var result = await handler.ExecuteAsync(new GetHourlyMeasurementsBySensorIdCommand { SensorId = 5, Hours = 8, To = t }, default);
 
@@ -192,12 +192,39 @@ public class OpenAQTests
     {
         var json = """{"hourly":{"time":["2026-12-07T20:00"],"pm10":[12.5]}}""";
         var meteo = new OpenMeteoService(new HttpClient(new RecordingHandler(HttpStatusCode.OK, json)) { BaseAddress = new Uri("https://example.test/") });
-        var handler = new GetHourlyMeasurementsBySensorIdHandler(new FakeOpenAQ(), meteo);
+        var handler = new GetHourlyMeasurementsBySensorIdHandler(new FakeOpenAQ(), meteo, Db());
         var sensorId = OpenMeteoService.SensorId(OpenMeteoService.LocationId(50.94, 6.96), 0);
 
         var result = await handler.ExecuteAsync(new GetHourlyMeasurementsBySensorIdCommand { SensorId = sensorId, Hours = 1 }, default);
 
         Assert.Equal(12.5, Assert.Single(result).Value);
+    }
+
+    [Fact]
+    public async Task Open_meteo_hourly_is_stored_and_served_stale_when_upstream_fails()
+    {
+        var json = """{"hourly":{"time":["2026-12-07T20:00"],"pm10":[12.5]}}""";
+        var db = Db();
+        var sensorId = OpenMeteoService.SensorId(OpenMeteoService.LocationId(50.94, 6.96), 0);
+        var command = new GetHourlyMeasurementsBySensorIdCommand { SensorId = sensorId, Hours = 1, To = new DateTime(2026, 12, 7, 21, 0, 0, DateTimeKind.Utc) };
+        var counting = new RecordingHandler(HttpStatusCode.OK, json);
+        OpenMeteoService Meteo(HttpMessageHandler h) => new(new HttpClient(h) { BaseAddress = new Uri("https://example.test/") });
+
+        await new GetHourlyMeasurementsBySensorIdHandler(new FakeOpenAQ(), Meteo(counting), db).ExecuteAsync(command, default);
+        var cached = await new GetHourlyMeasurementsBySensorIdHandler(new FakeOpenAQ(), Meteo(new RecordingHandler(HttpStatusCode.InternalServerError, "")), db).ExecuteAsync(command, default);
+        Assert.Equal(12.5, Assert.Single(cached).Value);
+
+        foreach (var row in db.OpenMeteoHourlyCache) row.FetchedAt = DateTime.UtcNow.AddHours(-1);
+        await db.SaveChangesAsync();
+        var stale = await new GetHourlyMeasurementsBySensorIdHandler(new FakeOpenAQ(), Meteo(new RecordingHandler(HttpStatusCode.InternalServerError, "")), db).ExecuteAsync(command, default);
+
+        Assert.Equal(12.5, Assert.Single(stale).Value);
+    }
+
+    [Fact]
+    public void Open_meteo_location_has_a_last_measurement()
+    {
+        Assert.NotNull(OpenMeteoService.GetLocation(50.94, 6.96, "Köln").DatetimeLast?.Local);
     }
 
     // --- GetParametersByIdHandler ---

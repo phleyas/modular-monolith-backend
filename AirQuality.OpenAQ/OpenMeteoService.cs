@@ -47,9 +47,18 @@ namespace AirQuality.OpenAQ
                 IsMonitor = false,
                 Coordinates = new CoordinatesDTO { Latitude = lat, Longitude = lon },
                 LastUpdate = DateTime.UtcNow,
+                // The model has a value for the current hour, which is what the "Last measurement" column shows.
+                DatetimeLast = CurrentHour(),
                 // No LastUpdate, so the sensor cache treats these as stale and fetches current values on selection.
                 Sensors = Parameters.Select((_, i) => Sensor(id, i)).ToList(),
             };
+        }
+
+        private static DateDTO CurrentHour()
+        {
+            var now = DateTime.UtcNow;
+            var hour = new DateTime(now.Year, now.Month, now.Day, now.Hour, 0, 0, DateTimeKind.Utc);
+            return new DateDTO { Utc = hour, Local = hour };
         }
 
         public async Task<List<SensorDTO>> GetSensorsAsync(int locationId, CancellationToken ct)
