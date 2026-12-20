@@ -9,6 +9,7 @@ namespace AirQuality.OpenAQ.Data
         public DbSet<ParameterDTO> Parameters { get; set; }
         public DbSet<LocationDTO> Locations { get; set; }
         public DbSet<SensorDTO> Sensors { get; set; }
+        internal DbSet<CapitalPm25> CapitalPm25 { get; set; }
 
         public OpenAQDbContext(DbContextOptions<OpenAQDbContext> options) : base(options)
         {
@@ -17,6 +18,7 @@ namespace AirQuality.OpenAQ.Data
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
             modelBuilder.Entity<ParameterDTO>().HasKey(g => g.Id);
+            modelBuilder.Entity<CapitalPm25>().HasKey(c => new { c.Name, c.Country });
 
             modelBuilder.Entity<LocationDTO>(e =>
             {

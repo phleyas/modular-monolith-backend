@@ -258,18 +258,26 @@ public class OpenAQTests
     }
 
     [Fact]
-    public async Task CapitalsPm25_AreCachedAndNamed()
+    public async Task CapitalsPm25_AreStoredNamedAndServedStaleWhenUpstreamFails()
     {
         var calls = 0;
+        var db = Db();
         var meteo = new OpenMeteoService(new HttpClient(new CountingHandler(() => calls++)) { BaseAddress = new Uri("https://example.test/") });
-        var handler = new GetLatestPm25Handler(meteo, Cache());
 
-        var first = await handler.ExecuteAsync(new GetLatestPm25Command(), default);
-        var second = await handler.ExecuteAsync(new GetLatestPm25Command(), default);
+        var first = await new GetLatestPm25Handler(meteo, db).ExecuteAsync(new GetLatestPm25Command(), default);
+        var second = await new GetLatestPm25Handler(meteo, db).ExecuteAsync(new GetLatestPm25Command(), default);
 
         Assert.Equal(1, calls);
-        Assert.Same(first, second);
+        Assert.Equal(first.Count, second.Count);
         Assert.Contains(first, p => p.Name == "Berlin" && p.Country == "Germany" && p.Value == 12.5);
+
+        foreach (var row in db.CapitalPm25) row.FetchedAt = DateTime.UtcNow.AddHours(-1);
+        await db.SaveChangesAsync();
+        var down = new OpenMeteoService(new HttpClient(new RecordingHandler(HttpStatusCode.InternalServerError, "")) { BaseAddress = new Uri("https://example.test/") });
+
+        var stale = await new GetLatestPm25Handler(down, db).ExecuteAsync(new GetLatestPm25Command(), default);
+
+        Assert.Equal(first.Count, stale.Count);
     }
 
     // Answers any Open-Meteo batch request with 12.5 for every point, in request order.
@@ -283,8 +291,6 @@ public class OpenAQTests
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent($"[{items}]", Encoding.UTF8, "application/json") });
         }
     }
-
-    private static Microsoft.Extensions.Caching.Memory.MemoryCache Cache() => new(new Microsoft.Extensions.Caching.Memory.MemoryCacheOptions());
 
     // Unset collections make the matching call throw, so tests fail loudly on unexpected OpenAQ traffic.
     private sealed class FakeOpenAQ : IOpenAQService
