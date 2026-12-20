@@ -10,7 +10,7 @@ namespace AirQuality.OpenAQ.Integrations
     // OpenAQ pages stations by id, which clusters them in a few countries and rate-limits at 60 requests a minute.
     internal class GetLatestPm25Handler(OpenMeteoService openMeteo, IMemoryCache cache) : ICommandHandler<GetLatestPm25Command, List<MapPointDTO>>
     {
-        private record Capital(string Name, string Country, double Lat, double Lon);
+        private sealed record Capital(string Name, string Country, double Lat, double Lon);
 
         private static readonly Lazy<List<Capital>> Capitals = new(() =>
         {
