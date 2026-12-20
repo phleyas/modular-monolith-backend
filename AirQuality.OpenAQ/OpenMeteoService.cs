@@ -76,6 +76,18 @@ namespace AirQuality.OpenAQ
             }).ToList();
         }
 
+        // One request for many points; Open-Meteo answers with an array in request order (a bare object for a single point).
+        public async Task<List<double?>> GetCurrentPm25Async(IReadOnlyList<(double Lat, double Lon)> points, CancellationToken ct)
+        {
+            if (points.Count == 0)
+                return [];
+            var lats = string.Join(',', points.Select(p => Fmt(p.Lat)));
+            var lons = string.Join(',', points.Select(p => Fmt(p.Lon)));
+            var root = await GetAsync($"air-quality?latitude={lats}&longitude={lons}&current=pm2_5&timezone=GMT", ct);
+            var items = root.ValueKind == JsonValueKind.Array ? root.EnumerateArray().ToList() : [root];
+            return items.Select(i => Number(i.GetProperty("current"), "pm2_5")).ToList();
+        }
+
         private static SensorDTO Sensor(int locationId, int i) => new()
         {
             Id = SensorId(locationId, i),

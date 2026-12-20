@@ -1,4 +1,4 @@
-using System.Net;
+﻿using System.Net;
 using System.Text;
 using AirQuality.OpenAQ.Contracts;
 using AirQuality.OpenAQ.Data;
@@ -11,6 +11,17 @@ namespace AirQuality.OpenAQ.Tests;
 public class OpenAQTests
 {
     // --- OpenAQService (HTTP client) ---
+
+    [Fact]
+    public async Task LocationById_accepts_null_distance()
+    {
+        // OpenAQ sends "distance": null for lookups by id.
+        var http = new RecordingHandler(HttpStatusCode.OK, """{"results":[{"id":21,"name":"Beijing US Embassy","distance":null,"licenses":null}]}""");
+
+        var result = await Client(http).GetLocationsByIdAsync(21);
+
+        Assert.Equal("Beijing US Embassy", result!.Results.Single().Name);
+    }
 
     [Fact]
     public async Task Locations_request_uses_invariant_culture_coordinates()
@@ -246,6 +257,35 @@ public class OpenAQTests
         }
     }
 
+    [Fact]
+    public async Task CapitalsPm25_AreCachedAndNamed()
+    {
+        var calls = 0;
+        var meteo = new OpenMeteoService(new HttpClient(new CountingHandler(() => calls++)) { BaseAddress = new Uri("https://example.test/") });
+        var handler = new GetLatestPm25Handler(meteo, Cache());
+
+        var first = await handler.ExecuteAsync(new GetLatestPm25Command(), default);
+        var second = await handler.ExecuteAsync(new GetLatestPm25Command(), default);
+
+        Assert.Equal(1, calls);
+        Assert.Same(first, second);
+        Assert.Contains(first, p => p.Name == "Berlin" && p.Country == "Germany" && p.Value == 12.5);
+    }
+
+    // Answers any Open-Meteo batch request with 12.5 for every point, in request order.
+    private sealed class CountingHandler(Action onCall) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            onCall();
+            var count = request.RequestUri!.Query.Split("latitude=")[1].Split('&')[0].Split(',').Length;
+            var items = string.Join(',', Enumerable.Repeat("""{"current":{"time":"2026-01-01T00:00","pm2_5":12.5}}""", count));
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent($"[{items}]", Encoding.UTF8, "application/json") });
+        }
+    }
+
+    private static Microsoft.Extensions.Caching.Memory.MemoryCache Cache() => new(new Microsoft.Extensions.Caching.Memory.MemoryCacheOptions());
+
     // Unset collections make the matching call throw, so tests fail loudly on unexpected OpenAQ traffic.
     private sealed class FakeOpenAQ : IOpenAQService
     {
@@ -274,5 +314,6 @@ public class OpenAQTests
 
         public Task<OpenAQResponse<LocationDTO>?> GetLocationsByIdAsync(int id) =>
             throw new InvalidOperationException("unexpected OpenAQ call");
+
     }
 }

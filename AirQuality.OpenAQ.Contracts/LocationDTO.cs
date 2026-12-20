@@ -1,4 +1,5 @@
-﻿using System.Text.Json.Serialization;
+﻿using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace AirQuality.OpenAQ.Contracts
 {
@@ -33,6 +34,7 @@ namespace AirQuality.OpenAQ.Contracts
         [JsonPropertyName("bounds")]
         public List<double>? Bounds { get; set; }
         [JsonPropertyName("distance")]
+        [JsonConverter(typeof(NullAsZeroConverter))]
         public double Distance { get; set; }
         [JsonPropertyName("datetimeFirst")]
         public DateDTO? DatetimeFirst { get; set; }
@@ -41,6 +43,17 @@ namespace AirQuality.OpenAQ.Contracts
         [JsonPropertyName("lastUpdate")]
         public DateTime? LastUpdate { get; set; }
     }
+    // OpenAQ sends "distance": null for lookups by id; the column is NOT NULL, so read it as 0.
+    internal class NullAsZeroConverter : JsonConverter<double>
+    {
+        public override double Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
+            reader.TokenType == JsonTokenType.Null ? 0 : reader.GetDouble();
+
+        public override void Write(Utf8JsonWriter writer, double value, JsonSerializerOptions options) => writer.WriteNumberValue(value);
+
+        public override bool HandleNull => true;
+    }
+
     public class LocationSensorDTO
     {
         [JsonPropertyName("id")]
