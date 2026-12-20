@@ -47,9 +47,18 @@ namespace AirQuality.OpenAQ
                 IsMonitor = false,
                 Coordinates = new CoordinatesDTO { Latitude = lat, Longitude = lon },
                 LastUpdate = DateTime.UtcNow,
+                // The model has a value for the current hour, which is what the "Last measurement" column shows.
+                DatetimeLast = CurrentHour(),
                 // No LastUpdate, so the sensor cache treats these as stale and fetches current values on selection.
                 Sensors = Parameters.Select((_, i) => Sensor(id, i)).ToList(),
             };
+        }
+
+        private static DateDTO CurrentHour()
+        {
+            var now = DateTime.UtcNow;
+            var hour = new DateTime(now.Year, now.Month, now.Day, now.Hour, 0, 0, DateTimeKind.Utc);
+            return new DateDTO { Utc = hour, Local = hour };
         }
 
         public async Task<List<SensorDTO>> GetSensorsAsync(int locationId, CancellationToken ct)
@@ -74,6 +83,18 @@ namespace AirQuality.OpenAQ
                 sensor.LastUpdate = DateTime.UtcNow;
                 return sensor;
             }).ToList();
+        }
+
+        // One request for many points; Open-Meteo answers with an array in request order (a bare object for a single point).
+        public async Task<List<double?>> GetCurrentPm25Async(IReadOnlyList<(double Lat, double Lon)> points, CancellationToken ct)
+        {
+            if (points.Count == 0)
+                return [];
+            var lats = string.Join(',', points.Select(p => Fmt(p.Lat)));
+            var lons = string.Join(',', points.Select(p => Fmt(p.Lon)));
+            var root = await GetAsync($"air-quality?latitude={lats}&longitude={lons}&current=pm2_5&timezone=GMT", ct);
+            var items = root.ValueKind == JsonValueKind.Array ? root.EnumerateArray().ToList() : [root];
+            return items.Select(i => Number(i.GetProperty("current"), "pm2_5")).ToList();
         }
 
         private static SensorDTO Sensor(int locationId, int i) => new()

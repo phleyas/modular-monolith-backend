@@ -47,6 +47,8 @@ namespace AirQuality.OpenAQ
 
             services.AddHostedService<DbInitializerHostedService<OpenAQDbContext>>();
 
+            services.AddHostedService<OpenMeteoTablesInitializer>();
+
             services.AddScoped<IParametersRepository, ParametersRepository>();
 
             services.AddScoped<ILocationsRepository, LocationsRepository>();

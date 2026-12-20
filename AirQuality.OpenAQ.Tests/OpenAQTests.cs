@@ -13,6 +13,17 @@ public class OpenAQTests
     // --- OpenAQService (HTTP client) ---
 
     [Fact]
+    public async Task LocationById_accepts_null_distance()
+    {
+        // OpenAQ sends "distance": null for lookups by id.
+        var http = new RecordingHandler(HttpStatusCode.OK, """{"results":[{"id":21,"name":"Beijing US Embassy","distance":null,"licenses":null}]}""");
+
+        var result = await Client(http).GetLocationsByIdAsync(21);
+
+        Assert.Equal("Beijing US Embassy", result!.Results.Single().Name);
+    }
+
+    [Fact]
     public async Task Locations_request_uses_invariant_culture_coordinates()
     {
         var http = new RecordingHandler(HttpStatusCode.OK, """{"results":[{"id":7,"name":"Station"}]}""");
@@ -168,7 +179,7 @@ public class OpenAQTests
     {
         var t = new DateTime(2026, 12, 7, 12, 0, 0, DateTimeKind.Utc);
         var openAQ = new FakeOpenAQ { Measurements = [Measurement(t.AddHours(-1), 2), Measurement(t.AddHours(-3), 1)] };
-        var handler = new GetHourlyMeasurementsBySensorIdHandler(openAQ, MeteoUnused());
+        var handler = new GetHourlyMeasurementsBySensorIdHandler(openAQ, MeteoUnused(), Db());
 
         var result = await handler.ExecuteAsync(new GetHourlyMeasurementsBySensorIdCommand { SensorId = 5, Hours = 8, To = t }, default);
 
@@ -181,12 +192,39 @@ public class OpenAQTests
     {
         var json = """{"hourly":{"time":["2026-12-07T20:00"],"pm10":[12.5]}}""";
         var meteo = new OpenMeteoService(new HttpClient(new RecordingHandler(HttpStatusCode.OK, json)) { BaseAddress = new Uri("https://example.test/") });
-        var handler = new GetHourlyMeasurementsBySensorIdHandler(new FakeOpenAQ(), meteo);
+        var handler = new GetHourlyMeasurementsBySensorIdHandler(new FakeOpenAQ(), meteo, Db());
         var sensorId = OpenMeteoService.SensorId(OpenMeteoService.LocationId(50.94, 6.96), 0);
 
         var result = await handler.ExecuteAsync(new GetHourlyMeasurementsBySensorIdCommand { SensorId = sensorId, Hours = 1 }, default);
 
         Assert.Equal(12.5, Assert.Single(result).Value);
+    }
+
+    [Fact]
+    public async Task Open_meteo_hourly_is_stored_and_served_stale_when_upstream_fails()
+    {
+        var json = """{"hourly":{"time":["2026-12-07T20:00"],"pm10":[12.5]}}""";
+        var db = Db();
+        var sensorId = OpenMeteoService.SensorId(OpenMeteoService.LocationId(50.94, 6.96), 0);
+        var command = new GetHourlyMeasurementsBySensorIdCommand { SensorId = sensorId, Hours = 1, To = new DateTime(2026, 12, 7, 21, 0, 0, DateTimeKind.Utc) };
+        var counting = new RecordingHandler(HttpStatusCode.OK, json);
+        OpenMeteoService Meteo(HttpMessageHandler h) => new(new HttpClient(h) { BaseAddress = new Uri("https://example.test/") });
+
+        await new GetHourlyMeasurementsBySensorIdHandler(new FakeOpenAQ(), Meteo(counting), db).ExecuteAsync(command, default);
+        var cached = await new GetHourlyMeasurementsBySensorIdHandler(new FakeOpenAQ(), Meteo(new RecordingHandler(HttpStatusCode.InternalServerError, "")), db).ExecuteAsync(command, default);
+        Assert.Equal(12.5, Assert.Single(cached).Value);
+
+        foreach (var row in db.OpenMeteoHourlyCache) row.FetchedAt = DateTime.UtcNow.AddHours(-1);
+        await db.SaveChangesAsync();
+        var stale = await new GetHourlyMeasurementsBySensorIdHandler(new FakeOpenAQ(), Meteo(new RecordingHandler(HttpStatusCode.InternalServerError, "")), db).ExecuteAsync(command, default);
+
+        Assert.Equal(12.5, Assert.Single(stale).Value);
+    }
+
+    [Fact]
+    public void Open_meteo_location_has_a_last_measurement()
+    {
+        Assert.NotNull(OpenMeteoService.GetLocation(50.94, 6.96, "Köln").DatetimeLast?.Local);
     }
 
     // --- GetParametersByIdHandler ---
@@ -246,6 +284,41 @@ public class OpenAQTests
         }
     }
 
+    [Fact]
+    public async Task CapitalsPm25_AreStoredNamedAndServedStaleWhenUpstreamFails()
+    {
+        var calls = 0;
+        var db = Db();
+        var meteo = new OpenMeteoService(new HttpClient(new CountingHandler(() => calls++)) { BaseAddress = new Uri("https://example.test/") });
+
+        var first = await new GetLatestPm25Handler(meteo, db).ExecuteAsync(new GetLatestPm25Command(), default);
+        var second = await new GetLatestPm25Handler(meteo, db).ExecuteAsync(new GetLatestPm25Command(), default);
+
+        Assert.Equal(1, calls);
+        Assert.Equal(first.Count, second.Count);
+        Assert.Contains(first, p => p.Name == "Berlin" && p.Country == "Germany" && p.Value == 12.5);
+
+        foreach (var row in db.CapitalPm25) row.FetchedAt = DateTime.UtcNow.AddHours(-1);
+        await db.SaveChangesAsync();
+        var down = new OpenMeteoService(new HttpClient(new RecordingHandler(HttpStatusCode.InternalServerError, "")) { BaseAddress = new Uri("https://example.test/") });
+
+        var stale = await new GetLatestPm25Handler(down, db).ExecuteAsync(new GetLatestPm25Command(), default);
+
+        Assert.Equal(first.Count, stale.Count);
+    }
+
+    // Answers any Open-Meteo batch request with 12.5 for every point, in request order.
+    private sealed class CountingHandler(Action onCall) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            onCall();
+            var count = request.RequestUri!.Query.Split("latitude=")[1].Split('&')[0].Split(',').Length;
+            var items = string.Join(',', Enumerable.Repeat("""{"current":{"time":"2026-01-01T00:00","pm2_5":12.5}}""", count));
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent($"[{items}]", Encoding.UTF8, "application/json") });
+        }
+    }
+
     // Unset collections make the matching call throw, so tests fail loudly on unexpected OpenAQ traffic.
     private sealed class FakeOpenAQ : IOpenAQService
     {
@@ -274,5 +347,6 @@ public class OpenAQTests
 
         public Task<OpenAQResponse<LocationDTO>?> GetLocationsByIdAsync(int id) =>
             throw new InvalidOperationException("unexpected OpenAQ call");
+
     }
 }
