@@ -95,18 +95,40 @@ public sealed class HopperRelayTests : IAsyncLifetime
         await ReceiveAsync(host);
         var guest = await ConnectAsync(Guid.NewGuid());
         await ReceiveAsync(guest);
+        // someone else waits alone on another level
+        var waiting = await ConnectAsync(Guid.NewGuid());
+        await ReceiveAsync(waiting);
         await CloseAsync(host);
         await ReceiveAsync(guest);
 
-        // a stranger can't take the held place, so gets a level of its own
+        // a stranger can't take the held place while someone else waits alone
         var stranger = await ConnectAsync(Guid.NewGuid());
-        Assert.Equal(Host, (await ReceiveAsync(stranger)).text);
+        Assert.Equal(Guest, (await ReceiveAsync(stranger)).text);
+        await SendAsync(stranger, "paired");
+        Assert.Equal("paired", (await ReceiveAsync(waiting)).text);
 
         _clock.Now += HopperRelay.Hold - TimeSpan.FromSeconds(1);
         var back = await ConnectAsync(hostId);
         Assert.Equal(Guest, (await ReceiveAsync(back)).text);
         await SendAsync(back, "again");
         Assert.Equal("again", (await ReceiveAsync(guest)).text);
+    }
+
+    [Fact]
+    public async Task ANewcomerTakesAHeldPlaceWhenNoOneElseWaits()
+    {
+        var host = await ConnectAsync(Guid.NewGuid());
+        await ReceiveAsync(host);
+        var guest = await ConnectAsync(Guid.NewGuid());
+        await ReceiveAsync(guest);
+        await CloseAsync(guest);
+        await ReceiveAsync(host);
+
+        // e.g. the other player closed the tab and opened a new one
+        var newcomer = await ConnectAsync(Guid.NewGuid());
+        Assert.Equal(Guest, (await ReceiveAsync(newcomer)).text);
+        await SendAsync(newcomer, "hi");
+        Assert.Equal("hi", (await ReceiveAsync(host)).text);
     }
 
     [Fact]

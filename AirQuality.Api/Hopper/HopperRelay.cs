@@ -5,7 +5,8 @@ namespace AirQuality.Api.Hopper;
 
 // Pairs Gem Hopper players two to a level: a newcomer joins any level with a free place, else hosts its own,
 // and when the host leaves the guest takes over. A player who drops keeps their place for five minutes, so the
-// same two clients find each other again. Player messages pass through untouched as text; the relay's own
+// same two clients find each other again, unless a newcomer finds no one else to play with first. Player
+// messages pass through untouched as text; the relay's own
 // notices go as binary, so a player can't fake them.
 public sealed class HopperRelay(TimeProvider clock)
 {
@@ -115,8 +116,10 @@ public sealed class HopperRelay(TimeProvider clock)
             var now = clock.GetUtcNow();
             _rooms.RemoveAll(room => room.Host is null && room.HeldUntil <= now);
             foreach (var expired in _rooms.Where(room => room.HeldUntil <= now)) expired.Held.Clear();
+            // a player waiting alone beats a held place: the one who left may never come back, e.g. a closed tab
             var room = _rooms.FirstOrDefault(room => room.Held.Contains(me.Id))
-                ?? _rooms.FirstOrDefault(room => room.Guest is null && room.Held.Count == 0 && room.Host?.Id != me.Id);
+                ?? _rooms.FirstOrDefault(room => room.Guest is null && room.Held.Count == 0 && room.Host?.Id != me.Id)
+                ?? _rooms.FirstOrDefault(room => room.Guest is null && room.Host is not null && room.Host.Id != me.Id);
             if (room is null)
             {
                 room = new Room();
