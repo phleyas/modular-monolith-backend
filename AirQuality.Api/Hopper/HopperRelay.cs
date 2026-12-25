@@ -11,9 +11,9 @@ public sealed class HopperRelay(TimeProvider clock)
 {
     public static readonly TimeSpan Hold = TimeSpan.FromMinutes(5);
     private const int MaxMessage = 64 * 1024;
-    private static readonly byte[] Host = Encoding.UTF8.GetBytes("""{"_tag":"role","host":true}""");
-    private static readonly byte[] Guest = Encoding.UTF8.GetBytes("""{"_tag":"role","host":false}""");
-    private static readonly byte[] Left = Encoding.UTF8.GetBytes("""{"_tag":"peer","here":false}""");
+    private static readonly byte[] HostNotice = Encoding.UTF8.GetBytes("""{"_tag":"role","host":true}""");
+    private static readonly byte[] GuestNotice = Encoding.UTF8.GetBytes("""{"_tag":"role","host":false}""");
+    private static readonly byte[] LeftNotice = Encoding.UTF8.GetBytes("""{"_tag":"peer","here":false}""");
 
     private readonly Lock _lock = new();
     private readonly List<Room> _rooms = [];
@@ -37,7 +37,7 @@ public sealed class HopperRelay(TimeProvider clock)
             await _sending.WaitAsync(ct);
             try
             {
-                if (socket.State == WebSocketState.Open) await socket.SendAsync(data, type, true, ct);
+                if (Socket.State == WebSocketState.Open) await Socket.SendAsync(data, type, true, ct);
             }
             catch (WebSocketException)
             {
@@ -63,7 +63,7 @@ public sealed class HopperRelay(TimeProvider clock)
         var (room, hosting) = Enter(me);
         try
         {
-            await me.SendAsync(hosting ? Host : Guest, WebSocketMessageType.Binary, ct);
+            await me.SendAsync(hosting ? HostNotice : GuestNotice, WebSocketMessageType.Binary, ct);
             await RelayAsync(socket, room, me, ct);
         }
         catch (Exception e) when (e is WebSocketException or OperationCanceledException)
@@ -74,7 +74,7 @@ public sealed class HopperRelay(TimeProvider clock)
         {
             var (stays, promoted) = Leave(room, me);
             if (stays is not null)
-                await stays.SendAsync(promoted ? Host : Left, WebSocketMessageType.Binary, CancellationToken.None);
+                await stays.SendAsync(promoted ? HostNotice : LeftNotice, WebSocketMessageType.Binary, CancellationToken.None);
         }
     }
 
@@ -111,27 +111,44 @@ public sealed class HopperRelay(TimeProvider clock)
     {
         lock (_lock)
         {
-            foreach (var mine in _rooms)
-            {
-                var old = mine.Host?.Id == me.Id ? mine.Host : mine.Guest?.Id == me.Id ? mine.Guest : null;
-                if (old is null) continue;
-                if (mine.Host == old) mine.Host = me;
-                else mine.Guest = me;
-                old.Socket.Abort();
-                return (mine, mine.Host == me);
-            }
+            if (Replace(me) is { } mine) return (mine, mine.Host == me);
             var now = clock.GetUtcNow();
             _rooms.RemoveAll(room => room.Host is null && room.HeldUntil <= now);
             foreach (var expired in _rooms.Where(room => room.HeldUntil <= now)) expired.Held.Clear();
             var room = _rooms.FirstOrDefault(room => room.Held.Contains(me.Id))
                 ?? _rooms.FirstOrDefault(room => room.Guest is null && room.Held.Count == 0 && room.Host?.Id != me.Id);
-            if (room is null) _rooms.Add(room = new Room());
+            if (room is null)
+            {
+                room = new Room();
+                _rooms.Add(room);
+            }
             room.Held.Remove(me.Id);
             if (room.Host is null) room.Host = me;
             else room.Guest = me;
             if (room.Guest is not null) room.Held.Clear();
             return (room, room.Host == me);
         }
+    }
+
+    // a client already in a room swaps its new socket in for the old one; call under the lock
+    private Room? Replace(Peer me)
+    {
+        foreach (var room in _rooms)
+        {
+            if (room.Host?.Id == me.Id)
+            {
+                room.Host.Socket.Abort();
+                room.Host = me;
+                return room;
+            }
+            if (room.Guest?.Id == me.Id)
+            {
+                room.Guest.Socket.Abort();
+                room.Guest = me;
+                return room;
+            }
+        }
+        return null;
     }
 
     private Peer? Other(Room room, Peer me)
